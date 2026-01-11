@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Formal Proof Chatbot</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #1e1e1e;
+            color: #ffffff;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+        .chat-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+        }
+        .message {
+            margin-bottom: 10px;
+            padding: 10px;
+            border-radius: 10px;
+            max-width: 70%;
+        }
+        .message.user {
+            background-color: #007bff;
+            align-self: flex-end;
+            text-align: right;
+        }
+        .message.system {
+            background-color: #333;
+            align-self: flex-start;
+        }
+        .input-container {
+            display: flex;
+            padding: 10px;
+            background-color: #2a2a2a;
+        }
+        #user-input {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 5px;
+            background-color: #444;
+            color: #fff;
+        }
+        button {
+            padding: 10px 15px;
+            margin-left: 10px;
+            border: none;
+            border-radius: 5px;
+            background-color: #007bff;
+            color: #fff;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+    </style>
+</head>
+<body>
+    <div class="chat-container" id="chat-container">
+        <div class="message system">Welcome to the Formal Proof Chatbot! Type 'help' for commands.</div>
+    </div>
+    <div class="input-container">
+        <input type="text" id="user-input" placeholder="Type a command...">
+        <button onclick="sendMessage()">Send</button>
+    </div>
+
+    <script>
+        let KB = []; // Knowledge Base: array of {statement, derivedFrom}
+
+        // Check if fact exists in KB
+        function exists(stmt) {
+            return KB.some(f => f.statement === stmt);
+        }
+
+        // Rule implementations (translated from C++)
+        function modusPonens() {
+            let changed = false;
+            for (let a of KB) {
+                for (let b of KB) {
+                    if (b.statement.includes('->')) {
+                        const parts = b.statement.split('->');
+                        const p = parts[0];
+                        const q = parts[1];
+                        if (a.statement === p && !exists(q)) {
+                            KB.push({ statement: q, derivedFrom: `Modus Ponens on ${a.statement} and ${b.statement}` });
+                            changed = true;
+                        }
+                    }
+                }
+            }
+            return changed;
+        }
+
+        function modusTollens() {
+            let changed = false;
+            for (let a of KB) {
+                if (a.statement.startsWith('~')) {
+                    const notQ = a.statement.slice(1);
+                    for (let b of KB) {
+                        if (b.statement.includes('->')) {
+                            const parts = b.statement.split('->');
+                            const p = parts[0];
+                            const q = parts[1];
+                            if (q === notQ && !exists(`~${p}`)) {
+                                KB.push({ statement: `~${p}`, derivedFrom: `Modus Tollens on ${a.statement} and ${b.statement}` });
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+            }
+            return changed;
+        }
+
+        function hypotheticalSyllogism() {
+            let changed = false;
+            for (let a of KB) {
+                for (let b of KB) {
+                    if (a.statement.includes('->') && b.statement.includes('->')) {
+                        const partsA = a.statement.split('->');
+                        const p = partsA[0];
+                        const q1 = partsA[1];
+                        const partsB = b.statement.split('->');
+                        const q2 = partsB[0];
+                        const r = partsB[1];
+                        if (q1 === q2 && !exists(`${p}->${r}`)) {
+                            KB.push({ statement: `${p}->${r}`, derivedFrom: `Hypothetical Syllogism on ${a.statement} and ${b.statement}` });
+                            changed = true;
+                        }
+                    }
+                }
+            }
+            return changed;
+        }
+
+        function disjunctiveSyllogism() {
+            let changed = false;
+            for (let a of KB) {
+                const pos = a.statement.indexOf('?');
+                if (pos !== -1) {
+                    const p = a.statement.slice(0, pos);
+                    const q = a.statement.slice(pos + 1);
+                    if (exists(`~${p}`) && !exists(q)) {
+                        KB.push({ statement: q, derivedFrom: `Disjunctive Syllogism on ${a.statement} and ~${p}` });
+                        changed = true;
+                    }
+                    if (exists(`~${q}`) && !exists(p)) {
+                        KB.push({ statement: p, derivedFrom: `Disjunctive Syllogism on ${a.statement} and ~${q}` });
+                        changed = true;
+                    }
+                }
+            }
+            return changed;
+        }
+
+        function conjunction() {
+            let changed = false;
+            for (let i = 0; i < KB.length; i++) {
+                for (let j = i + 1; j < KB.length; j++) {
+                    const conj = `${KB[i].statement}^${KB[j].statement}`;
+                    if (!exists(conj)) {
+                        KB.push({ statement: conj, derivedFrom: `Conjunction on ${KB[i].statement} and ${KB[j].statement}` });
+                        changed = true;
+                    }
+                }
+            }
+            return changed;
+        }
+
+        function simplification() {
+            let changed = false;
+            for (let a of KB) {
+                const pos = a.statement.indexOf('^');
+                if (pos !== -1) {
+                    const p = a.statement.slice(0, pos);
+                    const q = a.statement.slice(pos + 1);
+                    if (!exists(p)) {
+                        KB.push({ statement: p, derivedFrom: `Simplification on ${a.statement}` });
+                        changed = true;
+                    }
+                    if (!exists(q)) {
+                        KB.push({ statement: q, derivedFrom: `Simplification on ${a.statement}` });
+                        changed = true;
+                    }
+                }
+            }
+            return changed;
+        }
+
+        function addition() {
+            let changed = false;
+            for (let a of KB) {
+                const dis = `${a.statement}?X`;
+                if (!exists(dis)) {
+                    KB.push({ statement: dis, derivedFrom: `Addition on ${a.statement}` });
+                    changed = true;
+                }
+            }
+            return changed;
+        }
+
+        function doubleNegation() {
+            let changed = false;
+            for (let a of KB) {
+                if (a.statement.startsWith('~~')) {
+                    const p = a.statement.slice(2);
+                    if (!exists(p)) {
+                        KB.push({ statement: p, derivedFrom: `Double Negation on ${a.statement}` });
+                        changed = true;
+                    }
+                }
+            }
+            return changed;
+        }
+
+        function deMorgan1() {
+            let changed = false;
+            for (let a of KB) {
+                if (a.statement.startsWith('~(') && a.statement.includes('^')) {
+                    const inner = a.statement.slice(2, -1);
+                    const pos = inner.indexOf('^');
+                    const p = `~${inner.slice(0, pos)}`;
+                    const q = `~${inner.slice(pos + 1)}`;
+                    const res = `${p}?${q}`;
+                    if (!exists(res)) {
+                        KB.push({ statement: res, derivedFrom: `DeMorgan on ${a.statement}` });
+                        changed = true;
+                    }
+                }
+            }
+            return changed;
+        }
+
+        function deMorgan2() {
+            let changed = false;
+            for (let a of KB) {
+                if (a.statement.startsWith('~(') && a.statement.includes('?')) {
+                    const inner = a.statement.slice(2, -1);
+                    const pos = inner.indexOf('?');
+                    const p = `~${inner.slice(0, pos)}`;
+                    const q = `~${inner.slice(pos + 1)}`;
+                    const res = `${p}^${q}`;
+                    if (!exists(res)) {
+                        KB.push({ statement: res, derivedFrom: `DeMorgan on ${a.statement}` });
+                        changed = true;
+                    }
+                }
+            }
+            return changed;
+        }
+
+        function resolution() {
+            let changed = false;
+            for (let a of KB) {
+                const pos = a.statement.indexOf('?');
+                if (pos !== -1) {
+                    const p = a.statement.slice(0, pos);
+                    const q = a.statement.slice(pos + 1);
+                    if (exists(`~${p}`) && !exists(q)) {
+                        KB.push({ statement: q, derivedFrom: `Resolution on ${a.statement} and ~${p}` });
+                        changed = true;
+                    }
+                    if (exists(`~${q}`) && !exists(p)) {
+                        KB.push({ statement: p, derivedFrom: `Resolution on ${a.statement} and ~${q}` });
+                        changed = true;
+                    }
+                }
+            }
+            return changed;
+        }
+
+        function constructiveDilemma() {
+            let changed = false;
+            for (let a of KB) {
+                const pos1 = a.statement.indexOf('^');
+                if (pos1 !== -1) {
+                    const left = a.statement.slice(0, pos1);
+                    const right = a.statement.slice(pos1 + 1);
+                    if (left.includes('->') && right.includes('->')) {
+                        const partsL = left.split('->');
+                        const P = partsL[0];
+                        const Q = partsL[1];
+                        const partsR = right.split('->');
+                        const R = partsR[0];
+                        const S = partsR[1];
+                        for (let b of KB) {
+                            const pos2 = b.statement.indexOf('?');
+                            if (pos2 !== -1) {
+                                const X = b.statement.slice(0, pos2);
+                                const Y = b.statement.slice(pos2 + 1);
+                                if ((X === P && Y === R) || (X === R && Y === P)) {
+                                    const res = `${Q}?${S}`;
+                                    if (!exists(res)) {
+                                        KB.push({ statement: res, derivedFrom: `Constructive Dilemma on ${a.statement} and ${b.statement}` });
+                                        changed = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return changed;
+        }
+
+        function exportation() {
+            let changed = false;
+            for (let a of KB) {
+                if (a.statement.includes('->')) {
+                    const parts = a.statement.split('->');
+                    const left = parts[0];
+                    const R = parts[1];
+                    const pos = left.indexOf('^');
+                    if (pos !== -1) {
+                        const P = left.slice(0, pos);
+                        const Q = left.slice(pos + 1);
+                        const res = `${P}->(${Q}->${R})`;
+                        if (!exists(res)) {
+                            KB.push({ statement: res, derivedFrom: `Exportation on ${a.statement}` });
+                            changed = true;
+                        }
+                    }
+                }
+            }
+            return changed;
+        }
+
+        function materialImplication() {
+            let changed = false;
+            for (let a of KB) {
+                if (a.statement.includes('->')) {
+                    const parts = a.statement.split('->');
+                    const P = parts[0];
+                    const Q = parts[1];
+                    const res = `~${P}?${Q}`;
+                    if (!exists(res)) {
+                        KB.push({ statement: res, derivedFrom: `Material Implication on ${a.statement}` });
+                        changed = true;
+                    }
+                }
+            }
+            return changed;
+        }
+
+        function simplificationOr() {
+            let changed = false;
+            for (let a of KB) {
+                const pos = a.statement.indexOf('?');
+                if (pos !== -1) {
+                    const p = a.statement.slice(0, pos);
+                    const q = a.statement.slice(pos + 1);
+                    if (p === q && !exists(p)) {
+                        KB.push({ statement: p, derivedFrom: `Simplification of OR on ${a.statement}` });
+                        changed = true;
+                    }
+                }
+            }
+            return changed;
+        }
+
+        function transposition() {
+            let changed = false;
+            for (let a of KB) {
+                if (a.statement.includes('->')) {
+                    const parts = a.statement.split('->');
+                    const P = parts[0];
+                    const Q = parts[1];
+                    const res = `~${Q}->~${P}`;
+                    if (!exists(res)) {
+                        KB.push({ statement: res, derivedFrom: `Transposition on ${a.statement}` });
+                        changed = true;
+                    }
+                }
+            }
+            return changed;
+        }
+
+        function association() {
+            let changed = false;
+            for (let a of KB) {
+                const pos1 = a.statement.indexOf('?(');
+                const pos2 = a.statement.indexOf(')');
+                if (pos1 !== -1 && pos2 !== -1) {
+                    const P = a.statement.slice(0, pos1);
+                    const inner = a.statement.slice(pos1 + 2, pos2);
+                    const posInner = inner.indexOf('?');
+                    if (posInner !== -1) {
+                        const Q = inner.slice(0, posInner);
+                        const R = inner.slice(posInner + 1);
+                        const res = `(${P}?${Q})?${R}`;
+                        if (!exists(res)) {
+                            KB.push({ statement: res, derivedFrom: `Association on ${a.statement}` });
+                            changed = true;
+                        }
+                    }
+                }
+            }
+            return changed;
+        }
+
+        function distribution() {
+            let changed = false;
+            for (let a of KB) {
+                const pos1 = a.statement.indexOf('^(');
+                const pos2 = a.statement.indexOf(')');
+                if (pos1 !== -1 && pos2 !== -1) {
+                    const P = a.statement.slice(0, pos1);
+                    const inner = a.statement.slice(pos1 + 2, pos2);
+                    const posInner = inner.indexOf('?');
+                    if (posInner !== -1) {
+                        const Q = inner.slice(0, posInner);
+                        const R = inner.slice(posInner + 1);
+                        const res = `(${P}^${Q})?(${P}^${R})`;
+                        if (!exists(res)) {
+                            KB.push({ statement: res, derivedFrom: `Distribution on ${a.statement}` });
+                            changed = true;
+                        }
+                    }
+                }
+            }
+            return changed;
+        }
+
+        function absorption() {
+            let changed = false;
+            for (let a of KB) {
+                if (a.statement.includes('->')) {
+                    const parts = a.statement.split('->');
+                    const P = parts[0];
+                    const Q = parts[1];
+                    const res = `${P}->(${P}^${Q})`;
+                    if (!exists(res)) {
+                        KB.push({ statement: res, derivedFrom: `Absorption on ${a.statement}` });
+                        changed = true;
+                    }
+                }
+            }
+            return changed;
+        }
+
+        // Run Inference Engine
+        function runInference() {
+            let changed = true;
+            let iterations = 0;
+            const MAX_ITER = 300;
+            while (changed && iterations < MAX_ITER) {
+                changed = false;
+                changed |= modusPonens();
+                changed |= modusTollens();
+                changed |= hypotheticalSyllogism();
+                changed |= disjunctiveSyllogism();
+                changed |= conjunction();
+                changed |= simplification();
+                changed |= addition();
+                changed |= doubleNegation();
+                changed |= deMorgan1();
+                changed |= deMorgan2();
+                changed |= resolution();
+                changed |= constructiveDilemma();
+                changed |= exportation();
+                changed |= materialImplication();
+                changed |= simplificationOr();
+                changed |= transposition();
+                changed |= association();
+                changed |= distribution();
+                changed |= absorption();
+                iterations++;
+            }
+        }
+
+        // Display KB
+        function displayKB() {
+            let output = '=== Knowledge Base & Proof ===\n';
